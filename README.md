@@ -82,6 +82,12 @@ Without the internet: **Settings, Offline** downloads a voice, speech recognitio
 
 Things to try: "what's my plan today", "add a task: edit the video by Friday", "explain black holes visually", "open Notepad", "find my invoice", "remember that I film on Sundays". English, Hindi and Hinglish work.
 
+### If ITACHI answers itself
+
+With speakers, leave **I use headphones** off. If Windows reports echo cancellation but the microphone still picks up replies, turn on **Settings → Voice → Prevent speaker echo**. This pauses voice interruption while sound is playing and for about a quarter of a second afterward. Use **Ctrl+Alt+X** to interrupt. With headphones, enable **I use headphones** to speak over a reply.
+
+The three small startup models do not include speech recognition. If Gemini Live is unavailable, check **Settings → Offline** for the separate hearing download and its GPU requirements.
+
 ## Privacy
 
 Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\Itachi`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).
