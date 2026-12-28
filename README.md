@@ -88,6 +88,16 @@ With speakers, leave **I use headphones** off. If Windows reports echo cancellat
 
 The three small startup models do not include speech recognition. If Gemini Live is unavailable, check **Settings → Offline** for the separate hearing download and its GPU requirements.
 
+### If the cockpit turns white
+
+Exit ITACHI before starting this build with `--safe-graphics`. From the folder containing the rebuilt executable, run the following in PowerShell.
+
+```powershell
+.\ItachiSpatial.exe --safe-graphics
+```
+
+This diagnostic mode uses Windows software rendering (WARP), reduced motion, single-sample rendering and no bloom or full-screen dimming. CPU usage can increase. Restart normally to return to hardware rendering. If the problem persists, check `spatial.log` beside the executable for graphics errors.
+
 ## Privacy
 
 Your memory, tasks and keys stay on your PC, in `%LOCALAPPDATA%\Itachi`. What you ask goes to the AI service you chose. Mail, memory and earlier chats are kept from an online AI unless you allow it. There is no account and no tracking. The full list is in [docs/SECURITY.md](docs/SECURITY.md).

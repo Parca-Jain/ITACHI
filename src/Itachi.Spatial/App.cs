@@ -23,7 +23,7 @@ public sealed partial class App : IDisposable
     [DllImport("user32")] static extern bool ReleaseCapture();
     [DllImport("user32")] static extern bool SystemParametersInfoW(uint a, uint p, ref RECT r, uint f);
 
-    readonly Gpu _gpu = new(); readonly OverlayWindow _hub, _canvas; readonly ConcurrentQueue<Action> _ui = new(), _draw = new(); readonly AutoResetEvent _wake = new(false);
+    readonly Gpu _gpu; readonly OverlayWindow _hub, _canvas; readonly ConcurrentQueue<Action> _ui = new(), _draw = new(); readonly AutoResetEvent _wake = new(false);
     readonly Thread _thread; readonly PipeClient _core = new(); volatile bool _stop; readonly RECT _work; readonly int _w, _h; readonly bool _live; volatile bool _unseen, _rest;
     long _uiBeat = Stopwatch.GetTimestamp(), _drawBeat = Stopwatch.GetTimestamp(); readonly Dictionary<string, OverlayWindow> _touch = [];
 
@@ -36,15 +36,18 @@ public sealed partial class App : IDisposable
 
     public App(string[] args)
     {
+        var software = args.Contains("--safe-graphics");
+        Log.Info(software ? "Graphics: WARP, reduced effects" : "Graphics: hardware");
+        _gpu = new Gpu(software);
         var s = Screen.Primary; _w = s.W; _h = s.H; _work = new RECT { Right = _w, Bottom = _h }; SystemParametersInfoW(0x30, 0, ref _work, 0);
-        _live = !args.Contains("--alone"); _still = !Native.SystemParametersInfo(0x1042, 0, out var anim, 0) || anim == 0;
+        _live = !args.Contains("--alone"); _still = software || !Native.SystemParametersInfo(0x1042, 0, out var anim, 0) || anim == 0;
         _hub = new(_gpu, "ITACHI V2 hub", -10, -10, 1, 1, true) { OnMessage = Hub }; _canvas = new(_gpu, "ITACHI V2", s.X, s.Y, _w, _h, true);
         using var ready = new ManualResetEventSlim();
         _thread = new Thread(() =>
         {
             try
             {
-                _e = new(_w, _h); _t = new(_e, Path.Combine(Assets.Root, "fonts")); _s = new() { Muted = args.Contains("--mute") }; _eye = new(_e) { Still = _still }; _eye.Reached += Reached; _pit = new(_e, _t);
+                _e = new(_w, _h, software); _t = new(_e, Path.Combine(Assets.Root, "fonts")); _s = new() { Muted = args.Contains("--mute") }; _eye = new(_e) { Still = _still }; _eye.Reached += Reached; _pit = new(_e, _t) { Dim = !software };
                 Home(true); Load(); ready.Set(); Loop();
             }
             catch (Exception e) { Log.Error("render thread", e); ready.Set(); Native.PostMessage(_hub.Handle, Native.WM_APP + 1, 0, 0); }

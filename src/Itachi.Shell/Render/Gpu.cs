@@ -27,11 +27,11 @@ public sealed class Gpu : IDisposable
     public Compositor Compositor { get; }
     public CompositionGraphicsDevice Graphics { get; }
 
-    public Gpu()
+    public Gpu(bool software = false)
     {
         var o = new Native.DispatcherQueueOptions { Size = 12, ThreadType = 2, ApartmentType = 0 };
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(Native.CreateDispatcherQueueController(o, out _dispatcher));
-        D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [Vortice.Direct3D.FeatureLevel.Level_11_0], out ID3D11Device? d3d).CheckError();
+        D3D11.D3D11CreateDevice(null, software ? DriverType.Warp : DriverType.Hardware, DeviceCreationFlags.BgraSupport, [Vortice.Direct3D.FeatureLevel.Level_11_0], out ID3D11Device? d3d).CheckError();
         D2D = Vortice.Direct2D1.D2D1.D2D1CreateFactory<ID2D1Factory1>(Vortice.Direct2D1.FactoryType.MultiThreaded);
         _d3d = d3d!;
         using var dxgi = _d3d.QueryInterface<IDXGIDevice>();

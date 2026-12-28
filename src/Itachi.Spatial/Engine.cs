@@ -34,9 +34,12 @@ public sealed unsafe class Engine : IDisposable
     public bool Original;
     public float Time, Crimson, Sweep = 9, Bloom = .85f; public readonly float[] Levels = new float[96]; public Matrix4x4 World = Matrix4x4.Identity; public float Alpha = 1;
 
-    public Engine(int w, int h)
+    readonly bool _software;
+    public Engine(int w, int h, bool software = false)
     {
-        W = w; H = h; D3D11.D3D11CreateDevice(null, DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0], out ID3D11Device? d).CheckError(); D = d!; _c = D.ImmediateContext;
+        _software = software;
+        if (software) Bloom = 0;
+        W = w; H = h; D3D11.D3D11CreateDevice(null, software ? DriverType.Warp : DriverType.Hardware, DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0], out ID3D11Device? d).CheckError(); D = d!; _c = D.ImmediateContext;
         using (var mt = D.QueryInterface<ID3D11Multithread>()) mt.SetMultithreadProtected(true);
         using var r = new StreamReader(typeof(Engine).Assembly.GetManifestResourceStream("Fx.hlsl")!); var src = r.ReadToEnd(); ReadOnlyMemory<byte> Comp(string e, string p) => Compiler.Compile(src, e, "Fx.hlsl", p, ShaderFlags.OptimizationLevel3);
         var code = Comp("vs", "vs_5_0"); _vs = D.CreateVertexShader(code.Span); _il = D.CreateInputLayout([new("POSITION", 0, Format.R32G32B32_Float, 0, 0), new("NORMAL", 0, Format.R32G32B32_Float, 12, 0), new("TEXCOORD", 0, Format.R32G32_Float, 24, 0)], code.Span);
@@ -47,7 +50,8 @@ public sealed unsafe class Engine : IDisposable
         _solid = D.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.All, ComparisonFunction.LessEqual)); _behind = D.CreateDepthStencilState(new DepthStencilDescription(true, DepthWriteMask.Zero, ComparisonFunction.LessEqual)); _free = D.CreateDepthStencilState(new DepthStencilDescription(false, DepthWriteMask.Zero, ComparisonFunction.Always));
         _rs = D.CreateRasterizerState(new RasterizerDescription(CullMode.None, FillMode.Solid) { MultisampleEnable = true, DepthClipEnable = false }); _lin = D.CreateSamplerState(new SamplerDescription(Filter.Anisotropic, TextureAddressMode.Clamp, TextureAddressMode.Clamp, TextureAddressMode.Clamp, 0, 8, ComparisonFunction.Never, 0, float.MaxValue));
         ID3D11Texture2D Tex(int tw, int th, Format f, int samples, BindFlags b) => D.CreateTexture2D(new Texture2DDescription(f, (uint)tw, (uint)th, 1, 1, b, ResourceUsage.Default, CpuAccessFlags.None, (uint)samples));
-        _ms = Tex(w, h, Format.R16G16B16A16_Float, 4, BindFlags.RenderTarget); _msv = D.CreateRenderTargetView(_ms); _zt = Tex(w, h, Format.D32_Float, 4, BindFlags.DepthStencil); _z = D.CreateDepthStencilView(_zt);
+        int samples = software ? 1 : 4;
+        _ms = Tex(w, h, Format.R16G16B16A16_Float, samples, BindFlags.RenderTarget); _msv = D.CreateRenderTargetView(_ms); _zt = Tex(w, h, Format.D32_Float, samples, BindFlags.DepthStencil); _z = D.CreateDepthStencilView(_zt);
         _hdr = Tex(w, h, Format.R16G16B16A16_Float, 1, BindFlags.RenderTarget | BindFlags.ShaderResource); _hdrv = D.CreateRenderTargetView(_hdr); _hdrs = D.CreateShaderResourceView(_hdr);
         _mip = [.. Enumerable.Range(1, 5).Select(i => { var t = Tex(w >> i, h >> i, Format.R11G11B10_Float, 1, BindFlags.RenderTarget | BindFlags.ShaderResource); return (t, D.CreateRenderTargetView(t), D.CreateShaderResourceView(t), w >> i, h >> i); })];
         using var dev = D.QueryInterface<IDXGIDevice>(); using var ad = dev.GetAdapter(); using var f = ad.GetParent<IDXGIFactory2>();
@@ -91,7 +95,9 @@ public sealed unsafe class Engine : IDisposable
 
     public void End(uint sync)
     {
-        _c.ResolveSubresource(_hdr, 0, _ms, 0, Format.R16G16B16A16_Float); _c.IASetInputLayout(null); _c.VSSetShader(_full); _c.OMSetDepthStencilState(_free); _c.RSSetState(null); _last = (Fx)(-1);
+        if (_software) _c.CopyResource(_hdr, _ms);
+        else _c.ResolveSubresource(_hdr, 0, _ms, 0, Format.R16G16B16A16_Float);
+        _c.IASetInputLayout(null); _c.VSSetShader(_full); _c.OMSetDepthStencilState(_free); _c.RSSetState(null); _last = (Fx)(-1);
         void Pass(ID3D11PixelShader ps, ID3D11RenderTargetView to, int w, int h, ID3D11ShaderResourceView from, Vector4 a, Vector4 b, ID3D11BlendState s) { var o = new ObjK { A = a, B = b }; _c.UpdateSubresource(in o, _ok); _c.PSSetShaderResource(0, (ID3D11ShaderResourceView)null!); _c.OMSetRenderTargets(to); _c.RSSetViewport(0, 0, w, h); _c.OMSetBlendState(s); _c.PSSetShader(ps); _c.PSSetShaderResource(0, from); _c.Draw(3, 0); }
         if (Bloom > 0)
         {
@@ -99,8 +105,8 @@ public sealed unsafe class Engine : IDisposable
             for (int i = 1; i < _mip.Length; i++) Pass(_down, _mip[i].R, _mip[i].W, _mip[i].H, _mip[i - 1].S, default, new(1f / _mip[i - 1].W, 1f / _mip[i - 1].H, 0, 0), _none);
             for (int i = _mip.Length - 1; i > 0; i--) Pass(_up, _mip[i - 1].R, _mip[i - 1].W, _mip[i - 1].H, _mip[i].S, new(.62f, 0, 0, 0), new(1f / _mip[i].W, 1f / _mip[i].H, 0, 0), _add);
         }
-        _c.PSSetShaderResource(1, (ID3D11ShaderResourceView)null!); _c.OMSetRenderTargets(_out); _c.PSSetShaderResource(1, _mip[0].S); Pass(_final, _out, W, H, _hdrs, new(Bloom * .55f, 0, 0, 0), default, _none);
-        _c.PSSetShaderResource(0, (ID3D11ShaderResourceView)null!); _c.PSSetShaderResource(1, (ID3D11ShaderResourceView)null!); if (Snap is { } f) { Snap = null; Save(f); } Chain.Present(sync, PresentFlags.None);
+        _c.PSSetShaderResource(1, (ID3D11ShaderResourceView)null!); _c.OMSetRenderTargets(_out); if (Bloom > 0) _c.PSSetShaderResource(1, _mip[0].S); Pass(_final, _out, W, H, _hdrs, new(Bloom * .55f, 0, 0, 0), default, _none);
+        _c.PSSetShaderResource(0, (ID3D11ShaderResourceView)null!); _c.PSSetShaderResource(1, (ID3D11ShaderResourceView)null!); if (Snap is { } f) { Snap = null; Save(f); } Chain.Present(sync, PresentFlags.None).CheckError();
     }
     /// <summary>Writes the next finished frame, with its transparency, as raw BGRA. For tests that must not appear on the owner's screen.</summary>
     public string? Snap;
