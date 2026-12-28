@@ -39,8 +39,8 @@ It is free and open source. You bring your own AI: an online service with your o
 
 ## Install
 
-1. Download `ITACHI-Setup-0.9.0.exe` from the [latest release](https://github.com/techgptoffical/ITACHI/releases/latest) and run it. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer, about 300 MB, and no administrator rights.
-2. Windows may say **"Windows protected your PC"**, because the installer isn't signed with a paid certificate. Compare the file's SHA-256 with the one in `SHA256.txt` on the same page, then choose *More info*, *Run anyway*. If they differ, don't run it.
+1. Download `ITACHI-Setup-0.9.0.exe` from the [latest release](https://github.com/techgptoffical/ITACHI/releases/latest) and check it before running it. It needs 64-bit Windows 11, or Windows 10 version 2004 or newer, about 300 MB, and no administrator rights.
+2. Compare the installer hash with `SHA256.txt` before opening it. If the values differ or Windows blocks the installer or a DLL, stop. Keep Smart App Control enabled and request a signed build from the publisher.
 
    ```powershell
    Get-FileHash .\ITACHI-Setup-0.9.0.exe
@@ -109,6 +109,14 @@ A copy built this way keeps its data in its own `data` folder. To make the insta
 ```powershell
 ./scripts/package.ps1
 ```
+
+For a signed Windows build, use a Windows SDK developer shell with SignTool on PATH. Review the staged dependencies and only sign software you are authorized to distribute. Supply a trusted code-signing certificate in the current user's Personal store and your timestamp service.
+
+```powershell
+./scripts/package.ps1 -SigningThumbprint $thumbprint -TimestampUrl $timestampUrl
+```
+
+The signed path checks the staged DLLs, executables, uninstaller and final installer. It preserves valid publisher signatures and stops if signing or verification fails. Both modes write `SHA256.txt`. Test the result on Windows with Smart App Control enabled before distributing it.
 
 How it is put together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Connecting Google, GitHub or a phone: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
 
