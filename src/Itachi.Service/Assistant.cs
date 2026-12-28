@@ -408,7 +408,7 @@ public sealed partial class Assistant(Kernel k)
 
     async Task<Reply> Deep(string text, string lang, CancellationToken c)
     {
-        if (!k.Cortex.Available()) return new(L(lang, "That needs my thinking model, and none is available right now. You can set one up in settings, under AI. Direct commands still work.", "Iske liye thinking model chahiye, jo abhi available nahi hai. Seedhe commands chalenge.", "इसके लिए सोचने वाला मॉडल चाहिए, जो अभी उपलब्ध नहीं है।"), null, lang);
+        if (!k.Cortex.Available()) return new(L(lang, "That needs my thinking model, and none is available right now. Direct commands still work. " + k.Cloud.UnavailableReason(), "Iske liye thinking model chahiye, jo abhi available nahi hai. Seedhe commands chalenge.", "इसके लिए सोचने वाला मॉडल चाहिए, जो अभी उपलब्ध नहीं है।"), null, lang);
         if (Regex.IsMatch(text, @"\b(research|deep dive|investigate)\b", RegexOptions.IgnoreCase) && NeedsDepth(text + " research")) return await Research.Topic(k, text, lang, c);
         var deep = Mangekyo || NeedsDepth(text); var run = new Run { Words = text }; run.Seen(text); if (deep) k.Core("deep", "Thinking it through"); var opened = deep; string? ask = null; Scene? shown = null;
         var did = new List<string>(); var head = Title(text.Length > 64 ? text[..62].TrimEnd() + "…" : text); var tools = Tools.For(k, this, text, lang, run, (id, s) => { ask = id; shown = s; }, s => shown = s); var talk = Talk(); talk.Add(("user", Context(text, lang) + text));

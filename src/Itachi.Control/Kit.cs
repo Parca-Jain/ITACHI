@@ -62,15 +62,39 @@ static class Kit
     public static FrameworkElement Field(string name, string now, Func<string, Task> set, double width = 260, bool secret = false)
     {
         // An empty line doesn't look like something to type in, so it says so.
-        var box = Box(name, now, set, width, secret); var hint = Text(secret ? "Paste here" : "Type here", 16, Faint); hint.HorizontalAlignment = secret ? HorizontalAlignment.Left : HorizontalAlignment.Right; hint.VerticalAlignment = VerticalAlignment.Center; hint.Margin = new(2, 0, 2, 0); hint.IsHitTestVisible = false;
+        var box = Box(name, now, set, width, secret);
+        return WithHint(box, width, secret);
+    }
+
+    public static (FrameworkElement View, PasswordBox Input) KeyField(string name, Func<string, Task> save)
+    {
+        var box = (PasswordBox)Box(name, "", save, 245, true);
+        return (WithHint(box, 245, true), box);
+    }
+
+    public static (FrameworkElement View, TextBox Input) ModelField(string value)
+    {
+        var box = TextInput("Model", value, 245);
+        return (WithHint(box, 245, false), box);
+    }
+
+    static FrameworkElement WithHint(System.Windows.Controls.Control box, double width, bool secret)
+    {
+        var hint = Text(secret ? "Paste here" : "Type here", 16, Faint); hint.HorizontalAlignment = secret ? HorizontalAlignment.Left : HorizontalAlignment.Right; hint.VerticalAlignment = VerticalAlignment.Center; hint.Margin = new(2, 0, 2, 0); hint.IsHitTestVisible = false;
         void Look() => hint.Visibility = (box is PasswordBox p ? p.Password.Length : ((TextBox)box).Text.Length) == 0 && !box.IsKeyboardFocusWithin ? Visibility.Visible : Visibility.Collapsed; if (box is PasswordBox q) q.PasswordChanged += (_, _) => Look(); else ((TextBox)box).TextChanged += (_, _) => Look(); box.IsKeyboardFocusWithinChanged += (_, _) => Look(); Look();
         return new Grid { Width = width, HorizontalAlignment = HorizontalAlignment.Right, Children = { box, hint } };
     }
     static System.Windows.Controls.Control Box(string name, string now, Func<string, Task> set, double width, bool secret = false)
     {
-        void Style(System.Windows.Controls.Control c) { c.Template = Under; c.Foreground = Ice; c.Background = Brushes.Transparent; c.FontSize = 16; c.Width = width; c.HorizontalAlignment = HorizontalAlignment.Right; c.FontFamily = Anek; AutomationProperties.SetName(c, name); }
-        if (secret) { var p = new PasswordBox { CaretBrush = Signal }; Style(p); async Task Go() { if (p.Password.Length == 0) return; var v = p.Password; p.Clear(); await set(v); } p.KeyDown += async (_, e) => { if (e.Key == Key.Enter) try { await Go(); } catch (Exception x) { Say?.Invoke(x.Message); } }; return p; }
-        var t = new TextBox { Text = now, CaretBrush = Signal, TextAlignment = TextAlignment.Right }; Style(t); var was = now; async void Save() { if (t.Text.Trim() == was) return; try { await set(t.Text.Trim()); was = t.Text.Trim(); Say?.Invoke("Saved."); } catch (Exception x) { Say?.Invoke(x.Message); } } t.LostKeyboardFocus += (_, _) => Save(); t.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); }; return t;
+        if (secret) { var p = new PasswordBox { CaretBrush = Signal }; Style(p, name, width); async Task Go() { if (!p.IsEnabled || p.Password.Length == 0) return; p.IsEnabled = false; try { await set(p.Password); p.Clear(); } finally { p.IsEnabled = true; } } p.KeyDown += async (_, e) => { if (e.Key == Key.Enter) try { await Go(); } catch (Exception x) { Say?.Invoke(x.Message); } }; return p; }
+        var t = TextInput(name, now, width); var was = now; async void Save() { if (t.Text.Trim() == was) return; try { await set(t.Text.Trim()); was = t.Text.Trim(); Say?.Invoke("Saved."); } catch (Exception x) { Say?.Invoke(x.Message); } } t.LostKeyboardFocus += (_, _) => Save(); t.KeyDown += (_, e) => { if (e.Key == Key.Enter) Save(); }; return t;
+    }
+
+    static void Style(System.Windows.Controls.Control c, string name, double width) { c.Template = Under; c.Foreground = Ice; c.Background = Brushes.Transparent; c.FontSize = 16; c.Width = width; c.HorizontalAlignment = HorizontalAlignment.Right; c.FontFamily = Anek; AutomationProperties.SetName(c, name); }
+
+    static TextBox TextInput(string name, string now, double width)
+    {
+        var t = new TextBox { Text = now, CaretBrush = Signal, TextAlignment = TextAlignment.Right }; Style(t, name, width); return t;
     }
 
     /// <summary>A long list to choose from, with a box to narrow it down.</summary>

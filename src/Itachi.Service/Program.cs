@@ -56,7 +56,7 @@ public sealed class Host : IDisposable
         k.On("secret.import", a => { var v = Environment.GetEnvironmentVariable(a.Str("variable")!, EnvironmentVariableTarget.User) ?? Environment.GetEnvironmentVariable(a.Str("variable")!); if (string.IsNullOrWhiteSpace(v)) throw new ArgumentException("That variable isn't set."); k.Secrets.Set(a.Str("name")!, v.Trim()); k.Events.Publish("secret.changed", new { name = a.Str("name") }, Origin.Owner, "settings"); return Done; });
         // Which AI thinks, and the pieces that work without the internet.
         k.On("ai", _ => Task.FromResult<object?>(new { chosen = k.Cloud.Chosen.Id, on = k.Settings.Flag("mind.cloud"), ready = k.Cortex.Available(), local = k.Local.Available, loaded = k.Local.Running, voice = k.Secrets.Has("gemini") ? "gemini" : "local", providers = Provider.All.Select(p => new { p.Id, p.Name, p.KeyPage, p.Cost, key = k.Secrets.Has(p.Secret), model = k.Cloud.Model(p), ready = k.Cloud.Ready(p) }) }));
-        k.On("ai.models", async a => await k.Cloud.Models(a.Str("id") ?? "", _stop.Token)); k.On("ai.try", async a => await k.Cloud.Try(a.Str("id") ?? "", _stop.Token));
+        k.On("ai.models", async a => await k.Cloud.Models(a.Str("id") ?? "", _stop.Token, a.Str("candidate"))); k.On("ai.try", async a => await k.Cloud.Try(a.Str("id") ?? "", _stop.Token));
         k.On("parts", _ => Task.FromResult<object?>(k.Parts.Report())); k.On("parts.get", a => { _ = k.Parts.Get(a.Str("id") ?? ""); return Done; }); k.On("parts.stop", _ => { k.Parts.Stop(); return Done; });
         k.On("parts.remove", async a => { k.Local.Reload(); k.Voice?.Release(); await Task.Run(() => k.Parts.Remove(a.Str("id") ?? "")); return k.Parts.Report(); });
         k.On("parts.folder", a =>

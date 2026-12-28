@@ -59,7 +59,7 @@ public sealed partial class App : IDisposable
         Draw(() => { if (args.Contains("--quiet-start")) { _greeted = true; _eye.Boot(null); _eye.Skip(); } else Boot(); });
     }
 
-    static readonly (int Id, uint Vk, string Name)[] Keys = [(1, 'V', "V"), (2, 'X', "X"), (3, 'P', "P"), (4, 'Y', "Y"), (5, 'N', "N"), (6, 'H', "H")];
+    static readonly (int Id, uint Vk, string Name)[] Keys = [(1, 'V', "V"), (2, 'X', "X"), (3, 'P', "P"), (4, 'Y', "Y"), (5, 'N', "N"), (6, 'H', "H"), (9, 'S', "S")];
     void TypeHotkey() { if (Native.RegisterHotKey(_hub.Handle, 7, 0x4003, 0x20)) Log.Info("Ctrl+Alt+Space registered"); else if (Native.RegisterHotKey(_hub.Handle, 8, 0x4003, 'I')) { Draw(() => _typeKey = "Ctrl+Alt+I"); Log.Info("Ctrl+Alt+Space is taken by another application, so typing is on Ctrl+Alt+I"); } else { Draw(() => _typeKey = "Type"); Log.Info("no key is free for typing"); } }
     void Ui(Action a) { _ui.Enqueue(a); Native.PostMessage(_hub.Handle, Native.WM_APP, 0, 0); }
     void Draw(Action a) { _draw.Enqueue(a); _wake.Set(); }
@@ -311,7 +311,7 @@ public sealed partial class App : IDisposable
         {
             case Native.WM_APP: while (_ui.TryDequeue(out var a)) { try { a(); } catch (Exception e) { Log.Error("window", e); } } return 0;
             case Native.WM_APP + 1: Native.PostQuitMessage(1); return 0;
-            case Native.WM_HOTKEY: { var what = (int)w switch { 1 => "talk", 2 => "clear.all", 3 => "review", 4 => "approve", 5 => "decline", 6 => "hud", 7 or 8 => "type", _ => "stop" }; var at = Stopwatch.GetTimestamp(); Draw(() => { if (what == "stop" || !Late(at)) Act("keys", what); }); return 0; }
+            case Native.WM_HOTKEY: { var what = (int)w switch { 1 => "talk", 2 => "clear.all", 3 => "review", 4 => "approve", 5 => "decline", 6 => "hud", 7 or 8 => "type", 9 => "settings", _ => "stop" }; var at = Stopwatch.GetTimestamp(); Draw(() => { if (what == "stop" || !Late(at)) Act("keys", what); }); return 0; }
             case Native.WM_TIMER:
             {   // the old overlay once froze without leaving a trace; this one would say which half stopped
                 var t = Stopwatch.GetTimestamp(); var gap = (t - _uiBeat) / (double)Stopwatch.Frequency; _uiBeat = t; if (gap > 3) Log.Info($"window thread was silent for {gap:0.0} s");

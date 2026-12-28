@@ -30,11 +30,11 @@ sealed partial class Window_
         Put(Head("1.  Something to think with"));
         if (ready) Put(Row("Ready", ai.Bool("on") == true ? $"I think with {ai.GetProperty("providers").EnumerateArray().First(p => p.Str("id") == ai.Str("chosen")).Str("name")}." : "I think on this PC.", Do("Change", () => Go("AI"))));
         else Put(Row("The quickest way: a free Gemini key", "Sign in with a Google account, press Create API key, copy it and paste it here. The same key gives me my natural voice. On the free tier Google may use what you say and write to improve its products.", Link("Get a free key", "https://aistudio.google.com/apikey")),
-            Row("Paste the key", "Press Enter. It is encrypted for your Windows account and never leaves this PC except to reach Google.", Secret("gemini", async () => { Say?.Invoke("Checking the key."); await Use("gemini"); await Go("Start"); Say?.Invoke("The key works. Try me: press Ctrl+Alt+V and say hello."); })),
+            Row("Paste the key", "Press Enter. It is encrypted for your Windows account and never leaves this PC except to reach Google.", KeyField("Gemini key", async value => { Say?.Invoke("Checking the key."); await Use("gemini", value); await Go("Start"); Say?.Invoke("The key works. Try me: press Ctrl+Alt+V and say hello."); }).View),
             Row("Or another way", "ChatGPT, Claude, OpenRouter, Groq, or a server of your own.", Do("Choose another AI", () => Go("AI"))), Row("Or without the internet", "Needs a strong NVIDIA graphics card and a large download.", Do("Run it on this PC", () => Go("Offline"))));
         if (ready && !voice) Put(Row("Natural voice", "Without a Gemini key I speak and listen with what is on this PC.", Do("Set up the voice", () => Go("Voice"))));
         Put(Head("2.  About you")); You_(true);
-        Put(Head("3.  How to call me"), Keys("Ctrl+Alt+V", "Talk to me. Press it again to stop."), Keys("Ctrl+Alt+Space", "Type to me. If another program uses that key, it is Ctrl+Alt+I."), Keys("Ctrl+Alt+H", "Open or close the cockpit."), Keys("Ctrl+Alt+X", "Close everything and stop speaking."), Keys("Ctrl+Alt+Y  or  N", "Say yes or no when I ask for permission."), Keys("Ctrl+Alt+End", "Emergency stop, until you type “resume”."));
+        Put(Head("3.  How to call me"), Keys("Ctrl+Alt+V", "Talk to me. Press it again to stop."), Keys("Ctrl+Alt+Space", "Type to me. If another program uses that key, it is Ctrl+Alt+I."), Keys("Ctrl+Alt+S", "Open settings, even without an AI key."), Keys("Ctrl+Alt+H", "Open or close the cockpit."), Keys("Ctrl+Alt+X", "Close everything and stop speaking."), Keys("Ctrl+Alt+Y  or  N", "Say yes or no when I ask for permission."), Keys("Ctrl+Alt+End", "Emergency stop, until you type “resume”."));
         Put(Row("Call me by name", "The microphone then stays open on this PC, waiting for “Itachi” or “Jarvis”.", Switch("Call me by name", On("voice.wake"), Keep("voice.wake"))), Row("Start with Windows", null, Switch("Start with Windows", Startup.On, v => { Startup.Set(v == "true"); Say?.Invoke("Saved."); return Task.CompletedTask; })));
         Put(Text("Everything here can be changed later. Type “settings” to me to come back.", 15, Mist).Gap(t: 24), Do("Done", () => { Close(); return Task.CompletedTask; }, size: 19).Gap(t: 10, b: 30));
     }
@@ -52,10 +52,17 @@ sealed partial class Window_
     // ------------------------------------------------------------------ the AI
 
     /// <summary>Checks the key, takes the suggested model if none was chosen, and switches this service on.</summary>
-    async Task Use(string id)
+    async Task Use(string id, string? candidate, string? model = null)
     {
-        var r = await Call("ai.models", new { id }); if (V("cloud.model." + id, "").Length == 0) { var best = r.Str("suggested") ?? throw new InvalidOperationException("The key works, but no suitable model is offered. Type a model name yourself."); await Call("settings.set", new { key = "cloud.model." + id, value = best }); }
-        await Call("settings.set", new { key = "cloud.provider", value = id }); await Call("settings.set", new { key = "mind.cloud", value = "true" });
+        var r = await Call("ai.models", new { id, candidate });
+        var selected = !string.IsNullOrWhiteSpace(model) ? model.Trim() : r.Str("suggested");
+        if (string.IsNullOrWhiteSpace(selected)) throw new InvalidOperationException("Choose a model or type its name first.");
+        // A rejected replacement never overwrites the last working key.
+        if (candidate != null)
+            await Call("secret.set", new { name = id == "gemini" ? id : "ai." + id, value = candidate.Trim() });
+        await Call("settings.set", new { key = "cloud.model." + id, value = selected });
+        await Call("settings.set", new { key = "cloud.provider", value = id });
+        await Call("settings.set", new { key = "mind.cloud", value = "true" });
     }
 
     async Task Ai()
@@ -71,10 +78,52 @@ sealed partial class Window_
             Put(Row(name, p.Str("cost"), Side(Text(mine && on && p.Bool("ready") == true ? "In use" : key ? "Key saved" : "", 16, mine && on ? Good : Mist), Do(open ? "Close" : "Set up", async () => { _open = open ? "" : id; await Go("AI"); })), mine ? Ice : null)); if (!open) continue;
             var inside = new StackPanel { Margin = new(28, 0, 0, 14) }; Put(inside); void In(params UIElement[] e) { foreach (var x in e) inside.Children.Add(x); }
             if (id == "custom") In(Row("Address", "For Ollama: http://localhost:11434/v1   For LM Studio: http://localhost:1234/v1", Field("Address", V("cloud.url", ""), Keep("cloud.url"), 320)));
-            In(Row(id == "custom" ? "Key, if it needs one" : "Key", key ? "A key is saved. Paste a new one to replace it. Press Enter." : "Paste it and press Enter. It is encrypted for your Windows account and never shown again.", p.Str("keyPage") is { Length: > 0 } page ? Side(Secret(p.Str("id") == "gemini" ? "gemini" : "ai." + id, async () => { Say?.Invoke("Checking the key."); await Use(id); _open = id; await Go("AI"); Say?.Invoke("The key works, and this service is in use."); }), Link("Get a key", page)) : Secret("ai." + id, () => Go("AI"))));
-            var list = new StackPanel(); In(Row("Model", "Press “Show models” to pick from what your key offers.", Side(Field("Model", p.Str("model") ?? "", Keep("cloud.model." + id), 260), Do("Show models", async () => { Say?.Invoke("Asking for the list."); var r = await Call("ai.models", new { id }); Say?.Invoke("The key works."); Offer(list, r.GetProperty("models").EnumerateArray().Select(m => (m.ToString(), m.ToString())).ToArray(), p.Str("model"), async v => { await Keep("cloud.model." + id)(v); _open = id; await Go("AI"); Say?.Invoke("Saved."); }); }))), list);
-            var acts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 12, 0, 0) }; if (!mine || !on) acts.Children.Add(Do("Use this one", async () => { Say?.Invoke("Checking."); await Use(id); _open = id; await Go("AI"); Say?.Invoke($"{name} is in use."); }).Gap(r: 26));
-            acts.Children.Add(Do("Test it", async () => { Say?.Invoke("Asking it one question."); var r = await Call("ai.try", new { id }); Say?.Invoke(r.Bool("tools") == true ? $"{r.Str("model")} answered in {r.Num("ms") / 1000:0.0} seconds and can use my tools." : $"{r.Str("model")} answers, but it didn't use a tool when asked. It can talk, but not do things. Choose another model."); }).Gap(r: 26));
+            var modelKey = "cloud.model." + id;
+            var (model, modelInput) = ModelField(V(modelKey, ""));
+            async Task Save(string? candidate)
+            {
+                if (!inside.IsEnabled) return;
+                inside.IsEnabled = false;
+                try
+                {
+                    Say?.Invoke("Checking the service.");
+                    await Use(id, candidate, modelInput.Text);
+                    _open = id;
+                    await Go("AI");
+                    Say?.Invoke($"{name} is selected. Use Test it to check the model.");
+                }
+                finally { inside.IsEnabled = true; }
+            }
+            var (view, input) = KeyField(name + " key", Save);
+            string? Pending() => input.Password.Length == 0 ? null : input.Password;
+            var hint = key ? "A key is saved. Paste a replacement and press Enter to check and use it." : "Paste a key and press Enter or choose Save and use.";
+            In(Row(id == "custom" ? "Key, if needed" : "Key", hint,
+                p.Str("keyPage") is { Length: > 0 } page ? Side(view, Link("Get a key", page)) : view));
+            var list = new StackPanel();
+            async Task ShowModels()
+            {
+                inside.IsEnabled = false;
+                try
+                {
+                    list.Children.Clear();
+                    Say?.Invoke("Asking for the list.");
+                    var r = await Call("ai.models", new { id, candidate = Pending() });
+                    var names = r.GetProperty("models").EnumerateArray().Select(m => (m.ToString(), m.ToString())).ToArray();
+                    Say?.Invoke(names.Length == 0 ? "No models listed. Type a model name." : "Pick a model, then choose Save and use.");
+                    Offer(list, names, modelInput.Text, v =>
+                    {
+                        modelInput.Text = v;
+                        list.Children.Clear();
+                        Say?.Invoke("Choose Save and use to apply this model.");
+                        return Task.CompletedTask;
+                    });
+                }
+                finally { inside.IsEnabled = true; }
+            }
+            In(Row("Model", "Leave blank to use the suggested model.", Side(model, Do("Show models", ShowModels))), list);
+            var acts = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 12, 0, 0) };
+            acts.Children.Add(Do("Save and use", () => Save(Pending())).Gap(r: 26));
+            acts.Children.Add(Do("Test it", async () => { if (Pending() != null || modelInput.Text.Trim() != V(modelKey, "")) throw new InvalidOperationException("Choose Save and use before testing your changes."); Say?.Invoke("Asking it one question."); var r = await Call("ai.try", new { id }); Say?.Invoke(r.Bool("tools") == true ? $"{r.Str("model")} answered in {r.Num("ms") / 1000:0.0} seconds and can use my tools." : $"{r.Str("model")} answers, but it didn't use a tool when asked. It can talk, but not do things. Choose another model."); }).Gap(r: 26));
             if (key) acts.Children.Add(Do("Remove the key", async () => { await Call("secret.set", new { name = id == "gemini" ? "gemini" : "ai." + id, value = "" }); _open = id; await Go("AI"); Say?.Invoke("Removed."); }, Mist)); In(acts);
         }
         Put(Head("Privacy and limits"), Row("Let the online AI see private things", "Off: mail, memory and earlier chats are kept from it, so it can't help with those. On: they are sent to the service when a question needs them. A server on this PC may always see them.", Switch("Let the online AI see private things", On("cloud.private"), Keep("cloud.private"))), Row("Most requests in a day", "I stop asking the online AI after this many. One question can take several requests.", Field("Most requests in a day", V("cloud.day", "200"), Keep("cloud.day"), 80)));

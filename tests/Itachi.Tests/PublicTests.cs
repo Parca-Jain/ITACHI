@@ -73,6 +73,44 @@ public sealed class PublicTests : IDisposable
 
     [Fact] public async Task The_daily_limit_holds() { _answer = (c, _) => Json_(c, Says("ok")); Set("cloud.day", "2"); for (int i = 0; i < 2; i++) await k.Cortex.Think("s", [("user", "q")], [], false, false, null, default); Assert.False(k.Cortex.Available()); }
 
+    [Fact] public async Task Model_preview_uses_the_pasted_key_without_saving_or_echoing_it()
+    {
+        _answer = (c, _) => Json_(c, new { data = new[] { new { id = "replacement" } } });
+        var r = Json.Element(await k.Cloud.Models("custom", default, "  candidate-value  "));
+        Assert.Equal("Bearer candidate-value", _asked.Single().Auth);
+        Assert.Equal("replacement", r.Str("suggested"));
+        Assert.False(k.Secrets.Has("ai.custom"));
+        _answer = (c, _) => Json_(c, new { error = "Refused candidate-value" }, 400);
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => k.Cloud.Models("custom", default, "candidate-value"));
+        Assert.DoesNotContain("candidate-value", e.Message);
+        Assert.False(k.Secrets.Has("ai.custom"));
+    }
+
+    [Fact] public async Task A_failed_key_replacement_preserves_the_saved_key()
+    {
+        k.Secrets.Set("ai.custom", "working-key");
+        _answer = (c, _) => Json_(c, new { error = "bad key" }, 401);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => k.Cloud.Models("custom", default, "rejected-key"));
+        Assert.Equal("working-key", k.Secrets.Get("ai.custom"));
+        Assert.Equal("Bearer rejected-key", _asked.Single().Auth);
+    }
+
+    [Fact] public async Task Availability_explains_configuration_and_keeps_cooldowns_separate()
+    {
+        Assert.Null(k.Cloud.UnavailableReason());
+        _answer = (c, _) => Json_(c, new { error = "busy" }, 429);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => k.Cloud.Try("custom", default));
+        Assert.Contains("temporarily", k.Cloud.UnavailableReason());
+        Set("cloud.provider", "openai");
+        Assert.Contains("key", k.Cloud.UnavailableReason());
+        Set("mind.cloud", "false");
+        Assert.Contains("off", k.Cloud.UnavailableReason());
+        Set("mind.cloud", "true");
+        Set("cloud.provider", "custom");
+        Set("cloud.model.custom", "");
+        Assert.Contains("Choose a model", k.Cloud.UnavailableReason());
+    }
+
     [Fact] public async Task The_list_of_models_comes_from_the_service() { _answer = (c, _) => Json_(c, new { data = new[] { new { id = "chat-a" }, new { id = "chat-b" } } }); var r = Json.Element(await k.Cloud.Models("custom", default)); Assert.Equal(2, r.GetProperty("models").GetArrayLength()); Assert.Equal("/v1/models", _asked[0].Path); }
 
     [Theory]

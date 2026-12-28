@@ -15,7 +15,20 @@ namespace Itachi.Control;
 
 static class Program
 {
-    [STAThread] static void Main(string[] a) { using var one = new Mutex(true, @"Local\ItachiSettings-" + Peer.Name, out var mine); if (!mine) return; var app = new Application(); app.Run(new Window_(a.FirstOrDefault() ?? "AI")); }
+    [STAThread] static void Main(string[] a)
+    {
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\ItachiSettings-" + Peer.Name, out var mine);
+        if (!mine) { show.Set(); return; }
+        var app = new Application();
+        var window = new Window_(a.FirstOrDefault() ?? "AI");
+        var wait = ThreadPool.RegisterWaitForSingleObject(show, (_, _) => window.Dispatcher.InvokeAsync(() =>
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }), null, Timeout.Infinite, false);
+        try { app.Run(window); }
+        finally { wait.Unregister(null); }
+    }
 }
 
 /// <summary>Everything the owner can inspect or change. It runs only while open and holds nothing itself.</summary>

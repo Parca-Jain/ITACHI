@@ -64,7 +64,7 @@ You need one of these. All are set under **Settings, AI**; type `settings` to IT
 | Groq | https://console.groq.com/keys | has a free tier |
 | Another address | anything that speaks the OpenAI format, such as Ollama or LM Studio | your own |
 
-Paste the key and press Enter. ITACHI checks it, picks a model, and you can choose another one. Keys are encrypted for your Windows account and are sent only to the service they belong to. **Never show a key in a video or a screenshot, and never put one in the source code.**
+Paste the key and press Enter, or click **Show models**, pick a model and choose **Save and use**. A preview uses the pasted key without replacing your saved one. **Test it** checks the saved model with a short request. To change or remove a key, press **Ctrl+Alt+S** and open **AI**. If another app uses the shortcut, type `settings` in ITACHI. Keys are encrypted for your Windows account and are sent only to the service they belong to. **Never show a key in a video or a screenshot, and never put one in the source code.**
 
 Without the internet: **Settings, Offline** downloads a voice, speech recognition and an AI model. The last two need an NVIDIA card and the free [Microsoft Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe); that page tells you if yours is missing.
 
@@ -74,6 +74,7 @@ Without the internet: **Settings, Offline** downloads a voice, speech recognitio
 |---|---|
 | `Ctrl+Alt+V` | talk; press again to stop |
 | `Ctrl+Alt+Space` | type (`Ctrl+Alt+I` if another program uses that) |
+| `Ctrl+Alt+S` | open or restore Settings, even without an AI key |
 | `Ctrl+Alt+H` | open or close the cockpit |
 | `Ctrl+Alt+X` | dismiss everything and stop speaking |
 | `Ctrl+Alt+Y` / `N` | yes or no when it asks for permission |
