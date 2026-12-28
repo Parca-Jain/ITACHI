@@ -168,7 +168,7 @@ public sealed partial class App : IDisposable
             var p = _panels[i]; m |= p.Step(dt); if (_now > p.Until && !p.Hover && !p.Held && !p.Kept && p.Leaving < 0) { p.Dismiss(); m = true; }
             if (p.Gone) { _panels.RemoveAt(i); Untouch(p.Id); Rects(); Home(); m = true; }
         }
-        _bar.Step(dt); m |= !_bar.Still; StepHud(dt); m |= !_pit.In.Still; if (!_unseen && _gaze == null && (_eye.Hud || _eye.State != State.Ambient || _eye.Deep && !_eye.Parked) && Native.GetCursorPos(out var cur)) _eye.Look((cur.X - _eye.X.V) / 620f, (cur.Y - _eye.Y.V) / 420f);
+        _bar.Step(dt); m |= !_bar.Still; StepHud(dt); m |= !_pit.Entrance.Still; if (!_unseen && _gaze == null && (_eye.Hud || _eye.State != State.Ambient || _eye.Deep && !_eye.Parked) && Native.GetCursorPos(out var cur)) _eye.Look((cur.X - _eye.X.V) / 620f, (cur.Y - _eye.Y.V) / 420f);
         _cap.Step(dt); _micDot.To = _mic ? 1 : 0; _micDot.Step(dt); _capAge += dt; m |= !_cap.Still || !_micDot.Still || _cap.To > 0 && _capAge < 1.2f;
         if (_capTill > 0 && _now > _capTill) { _capTill = 0; _cap.To = 0; Home(); m = true; }
         if (_speakTill > 0 && _now > _speakTill) { _speakTill = 0; _levelDemo = false; _eye.Set(State.Ambient); _cap.To = 0; Home(); m = true; }

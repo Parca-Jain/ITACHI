@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
-# Runs the whole suite and prints only the verdict and any failures.
-cd "$(dirname "$0")/tests/Itachi.Tests" && dotnet test --nologo -v n "$@" 2>&1 | grep -E "error |\[FAIL\]|Failure|Expected|Actual|Exception :|CoreTests.cs\(|Tests.cs\(|Total tests|Passed:|Failed:|^     (Passed|Failed)" | grep -v "Stack Trace" | sort -u | head -${LINES_MAX:-40}
+# Preserve the test runner's exit status, including restore and build failures.
+set -eu
+cd "$(dirname "$0")/tests/Itachi.Tests"
+exec dotnet test --nologo --verbosity quiet -m:1 "$@"

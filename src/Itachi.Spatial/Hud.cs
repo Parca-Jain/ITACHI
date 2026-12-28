@@ -19,10 +19,10 @@ public sealed class Readings
 /// </summary>
 public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
 {
-    public override string Id => "cockpit"; public float B, Cx; public bool Online, Mic; public string VoiceState = "Voice off"; public Readings R = new(); public Spring In = new(0, 7, 1);
+    public override string Id => "cockpit"; public float B, Cx; public bool Online, Mic; public string VoiceState = "Voice off"; public Readings R = new(); public Spring Entrance = new(0, 7, 1);
     public override void Build() { } protected override void Paint() { }
     static Vector2 V(float x, float y) => new(x, y);
-    void Plate(string key, Vector2[] p, float z = 0) { if (In.V > .02f) E.Put(Fx.Metal, E.Shape("hud." + key, () => Forge.Plate(p, 16, 2.6f)), Matrix4x4.CreateTranslation(0, 0, z), Vector4.Lerp(new(.030f, .072f, .135f, 1), new(.110f, .020f, .030f, 1), E.Crimson).Al(In.V), new(1, .62f, 0, 0)); }
+    void Plate(string key, Vector2[] p, float z = 0) { if (Entrance.V > .02f) E.Put(Fx.Metal, E.Shape("hud." + key, () => Forge.Plate(p, 16, 2.6f)), Matrix4x4.CreateTranslation(0, 0, z), Vector4.Lerp(new(.030f, .072f, .135f, 1), new(.110f, .020f, .030f, 1), E.Crimson).Al(Entrance.V), new(1, .62f, 0, 0)); }
     /// <summary>Both sides of the screen are the same part, mirrored.</summary>
     static Vector2[] Mirror(Vector2[] p, float w) => [.. p.Reverse().Select(q => new Vector2(w - q.X, q.Y))];
 
@@ -30,7 +30,7 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
     static readonly (float T, float Z)[] Cut = [(0, 26), (.05f, -14), (.16f, -18), (.20f, -2), (.34f, 2), (.38f, -26), (.62f, -32), (.70f, -8), (1, 4)];
     public void Render()
     {
-        if (In.V < .004f) return; float W0 = E.W, q = In.V; W = W0; H = B; E.World = Matrix4x4.Identity; E.Alpha = 1; E.Layer(); var c = Edge(Accent); var pale = Edge(Ink); Age = 9; float cx = W0 / 2;
+        if (Entrance.V < .004f) return; float W0 = E.W, q = Entrance.V; W = W0; H = B; E.World = Matrix4x4.Identity; E.Alpha = 1; E.Layer(); var c = Edge(Accent); var pale = Edge(Ink); Age = 9; float cx = W0 / 2;
         if (Dim) E.Quad(Fx.Visor, 0, 0, W0, E.H, Vector4.Lerp(new(.003f, .014f, .032f, 1), new(.030f, .001f, .005f, 1), E.Crimson).Al(q), new(.58f, .955f, 0, 0));
         else { void Shade(float x, float y, float w, float h, int side) => E.Quad(Fx.Shade, x, y, w, h, Vector4.Lerp(new(.004f, .030f, .080f, 1), new(.070f, .004f, .012f, 1), E.Crimson).Al(.90f * q), new(side, 0, 0, 0)); Shade(0, 0, W0, 70, 0); Shade(0, B - 130, W0, 130, 1); Shade(0, 0, 70, B, 2); Shade(W0 - 70, 0, 70, B, 3); }
 
@@ -54,11 +54,11 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
             // fine work in the open space: scales beside the columns and a level line through the dial
             L(33, 250, 33, 350, 5, c.Al(.55f), 0, 6); L(33, B - 470, 33, B - 370, 5, c.Al(.55f), 0, 6); float my2 = B * .455f; L(446, my2, 560, my2, 1, c.Al(.35f)); L(446, my2 - 5, 446, my2 + 5, 1.6f, c.Al(.7f)); L(470, 172, 640, 172, 1, c.Al(.22f)); L(640, 172, 676, 208, 1, c.Al(.22f)); L(470, B - 236, 640, B - 236, 1, c.Al(.22f)); L(640, B - 236, 676, B - 272, 1, c.Al(.22f)); L(470, 169, 500, 169, 2.4f, c.Al(.55f)); L(470, B - 233, 500, B - 233, 2.4f, c.Al(.55f));
         }
-        Clock(q, c, pale); Corners(q);
+        DrawClock(q, c, pale); Corners(q);
         E.World = Matrix4x4.Identity; E.Alpha = 1;
     }
 
-    void Clock(float q, Vector4 c, Vector4 pale)
+    void DrawClock(float q, Vector4 c, Vector4 pale)
     {
         float cx = E.W / 2f, y = -(1 - Mo.Out(q)) * 90; E.World = Matrix4x4.CreateTranslation(-Lean.X * 6, y - Lean.Y * 4, 0); E.Layer(); E.Alpha = q;
         Plate("crown", [V(cx - 214, 0), V(cx + 214, 0), V(cx + 180, 27), V(cx - 180, 27)]); E.Quad(Fx.Glass, cx - 150, 30, 300, 92, Tone.Ice, new(1, 2, Dense, 22), new(300, 92, .8f, 0));
@@ -79,7 +79,7 @@ public sealed class Cockpit(Engine e, Words w) : Panel(e, w)
     public static float Size(float r) => Math.Min(r / 120, 1.34f);
     public void Dial(float x, float y, float r, float gx, float gy, float turn)
     {
-        if (In.V < .01f) return; float q = Mo.Out(In.V), s = Size(r); var c = Edge(Accent); var pale = Edge(Ink); E.Layer(); E.Alpha = In.V; var lean = Matrix4x4.CreateRotationY(-gx * .55f) * Matrix4x4.CreateRotationX(gy * .55f);
+        if (Entrance.V < .01f) return; float q = Mo.Out(Entrance.V), s = Size(r); var c = Edge(Accent); var pale = Edge(Ink); E.Layer(); E.Alpha = Entrance.V; var lean = Matrix4x4.CreateRotationY(-gx * .55f) * Matrix4x4.CreateRotationX(gy * .55f);
         void At(float z, float spin = 0) => E.World = Matrix4x4.CreateRotationZ(spin) * Matrix4x4.CreateScale(s * (1 + (1 - q) * .5f)) * Matrix4x4.CreateTranslation(0, 0, z * s) * lean * Matrix4x4.CreateTranslation(x, y, 0); var n = DateTime.Now; float min = (n.Minute + n.Second / 60f) / 60, hr = (n.Hour % 12 + min) / 12;
         At(70); E.Quad(Fx.Disc, -262, -262, 524, 524, Vector4.Lerp(new(.004f, .085f, .230f, 1), new(.150f, .006f, .016f, 1), E.Crimson).Al((Dim ? .16f : .46f) * Mo.Sat(Dense * 1.1f)), new(256, 1, 0, 0), new(524, 0, 0, 0), z: 2);
         Arc(0, 0, 238, 1.2f, 0, 1, c.Al(.75f), .1f); Arc(0, 0, 231, 9, 0, 1, c.Al(.55f), 0, ticks: 144); Arc(0, 0, 231, 11, 0, 1, pale.Al(.95f), 0, ticks: 12);
@@ -203,7 +203,7 @@ public sealed partial class App
 
     void Hud(bool on)
     {
-        if (_hud == on) return; _hud = on; _hudSince = _now; _eye.Hud = on; _pit.In.To = on ? 1 : 0; if (_still) _pit.In.Jump(on ? 1 : 0);
+        if (_hud == on) return; _hud = on; _hudSince = _now; _eye.Hud = on; _pit.Entrance.To = on ? 1 : 0; if (_still) _pit.Entrance.Jump(on ? 1 : 0);
         if (on) { foreach (var p in _panels) if (p is not Approval) p.Dismiss(); _s.Play("activate", .8f); Open(new Dock(_e, _t, Lit)); foreach (var id in new[] { "vitals", "drives", "cores", "links", "voice" }) Widget(id); if (_live && !_online) _askBy = _now + 25; else Demo("today"); }
         else { foreach (var p in _panels) if (p.Leaving < 0) p.Dismiss(); _s.Play("dismiss"); }
         Rects(); Home();
@@ -255,7 +255,7 @@ public sealed partial class App
     {
         // Left alone for half a minute the cockpit stops moving and only its readings change, so it costs next to nothing to leave open.
         if (_hud && (_eye.State != State.Ambient || _eye.Deep && !_held || _panels.Any(p => p.Hover || p.Held))) _hudSince = _now; _eye.Hud = _hud && _now - _hudSince < 30;
-        _pit.In.Step(dt); _pit.B = _work.Bottom; _pit.Online = _online; _pit.Mic = _mic; _pit.R = _read; _pit.VoiceState = _wakeOn ? "Say “Jarvis”" : "Microphone closed"; _pit.SettleDense(dt); var (lx, ly) = _eye.Gaze; _pit.Lean = _still ? default : new(lx / .36f, ly / .30f); if (_pit.Dim) _pit.Luma = 0; foreach (var p in _panels) p.Drift = _hud ? _pit.Lean * (p.Id == "dock" ? new Vector2(-5, -3) : Fixed(p.Id) ? new Vector2(-7, -5) : new Vector2(-12, -7)) : default;
+        _pit.Entrance.Step(dt); _pit.B = _work.Bottom; _pit.Online = _online; _pit.Mic = _mic; _pit.R = _read; _pit.VoiceState = _wakeOn ? "Say “Jarvis”" : "Microphone closed"; _pit.SettleDense(dt); var (lx, ly) = _eye.Gaze; _pit.Lean = _still ? default : new(lx / .36f, ly / .30f); if (_pit.Dim) _pit.Luma = 0; foreach (var p in _panels) p.Drift = _hud ? _pit.Lean * (p.Id == "dock" ? new Vector2(-5, -3) : Fixed(p.Id) ? new Vector2(-7, -5) : new Vector2(-12, -7)) : default;
         // Every window turns toward the viewer from where it stands, so one the owner moves stays part of the same curve.
         if (_hud) foreach (var p in _panels) if (p.Id != "dock" && Fixed(p.Id)) { p.Yaw = Math.Clamp((p.X.V + p.W / 2 - _w / 2f) / _w * .80f, -.32f, .32f); p.Pitch = (p.Y.V + p.H / 2 - Bottom * .47f) / Bottom * .42f; }
         if (Of("voice") is VoicePanel v) { v.Open_ = _mic; v.Active = _eye.State is State.Listening or State.Speaking; v.State_ = _eye.State switch { State.Listening => "Listening", State.Thinking => "Thinking", State.Speaking => "Speaking", _ => _online ? "Ready" : "Core not running" }; v.Note = _preview && v.Active ? "Preview, not real sound" : _wakeOn ? "Say “Jarvis”, or press Ctrl+Alt+V" : "Ctrl+Alt+V to talk, " + (_typeKey == "Type" ? "or press Type" : _typeKey + " to type"); }
