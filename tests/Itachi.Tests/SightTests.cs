@@ -15,6 +15,15 @@ public class SightTests : IDisposable
     public SightTests() => k = new(_dir, null, _ => [_mind]);
     public void Dispose() { k.Dispose(); try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
+    [Fact] public void A_text_target_must_still_be_at_the_same_place_in_the_same_window()
+    {
+        var target = new Target("Next", "text", 200, 100, 40, 20, .9, "ocr") { Window = 1 };
+        Assert.True(HandsService.SameTarget(target, target with { X = 203 }));
+        Assert.False(HandsService.SameTarget(target, target with { Y = 110 }));
+        Assert.False(HandsService.SameTarget(target, target with { Name = "Send" }));
+        Assert.False(HandsService.SameTarget(target, target with { Window = 2 }));
+    }
+
     [Theory]
     [InlineData("Shining on mode on.", true)] // the next two are exactly how the owner was heard on 18 December 2026
     [InlineData("इताची का शारिंगन, मांगेक्यो शारिंगन मोड ऑन।", true)]

@@ -118,22 +118,58 @@ public sealed partial class HandsService(IPointer? pointer = null)
         await One.WaitAsync(c);
         try
         {
-            Guard(t.Window); if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front."); var short_ = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name; var before = Snapshot(t.Window); var title = Win.Title(t.Window); var input = Win.LastInput();
-            if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); }
-            if (Win.LastInput() != input) { pointer?.Clear(); return new(false, "You took over, so I stopped."); }
-            if (!Still(t) && await Task.Run(() => Again(t), c) is { } moved) { t = moved; if (pointer != null) { pointer.Mark("box", t, null); await Task.Delay(pointer.Move(t.Cx, t.Cy) + 40, c); } } // a new message can push a chat down while the pointer is on its way
-            if (!Still(t)) { pointer?.Clear(); return new(false, $"“{short_}” moved or changed before I could press it, so I didn't."); }
-            c.ThrowIfCancellationRequested(); pointer?.Press();
-            var own = t.Element != null && t.Kind is not ("row" or "text") && Invoke(t.Element); if (!own && !await Click(t, c)) { pointer?.Clear(); throw new InvalidOperationException("Something is covering it."); } var how = own ? "its own action" : "a click"; _sight = null;
-            async Task<bool> Changed(int n) { for (int i = 0; i < n; i++) { await Task.Delay(110, c); if (Win.Title(t.Window) != title || Win.GetForegroundWindow() != t.Window || Snapshot(t.Window) != before) return true; } return false; }
-            var seen = await Changed(own && t.Kind == "link" ? 10 : 14);
-            // Some pages only answer a real click. Opening the same link again is harmless; pressing a button twice might not be.
-            if (!seen && own && t.Kind is ("link" or "item") && Still(t) && await Click(t, c)) { how = "a click"; seen = await Changed(14); }
-            pointer?.Clear();
-            return new(true, seen ? $"Pressed {short_}." : $"I pressed {short_}, but I can't see that anything changed.", seen, new { t.Name, t.Kind, how, found = t.Method, at = new { x = t.Cx, y = t.Cy } });
+            Guard(t.Window);
+            if (!await Desk.Focus(t.Window, c)) return new(false, "I couldn't bring that window to the front.");
+            var shortName = t.Name.Length > 70 ? t.Name[..68].TrimEnd() + "…" : t.Name;
+            var input = Win.LastInput();
+            async Task PointAt(Target target)
+            {
+                if (pointer == null) return;
+                pointer.Mark("box", target, null);
+                await Task.Delay(pointer.Move(target.Cx, target.Cy) + 40, c);
+            }
+            await PointAt(t);
+            if (Win.LastInput() != input) return new(false, "You took over, so I stopped.");
+            if (!Still(t) && await Task.Run(() => Again(t), c) is { } moved)
+            {
+                t = moved;
+                await PointAt(t);
+            }
+            // The window can change during either animation. Check OCR coordinates again too.
+            if (t.Method == "ocr")
+            {
+                var (fresh, _) = await Find(t.Name, t.Window, c: c);
+                if (fresh == null || !SameTarget(t, fresh))
+                    return new(false, "The text moved or changed. I stopped before clicking.");
+                t = fresh;
+            }
+            var before = Snapshot(t.Window);
+            if (!Still(t) || Win.GetForegroundWindow() != t.Window || Win.LastInput() != input)
+                return new(false, "The target changed or you took over, so I stopped.");
+            c.ThrowIfCancellationRequested();
+            pointer?.Press();
+            bool own;
+            try { own = t.Element != null && t.Kind is not ("row" or "text") && Invoke(t.Element); }
+            catch (COMException) { return new(false, "The app stopped responding. I couldn't confirm the action and won't repeat it."); }
+            if (!own && !await Click(t, input, c)) return new(false, "I couldn't complete the click. Check the window before trying again.");
+            _sight = null;
+            // An unconfirmed activation must never trigger a second input.
+            var seen = false;
+            for (var i = 0; i < 14; i++)
+            {
+                await Task.Delay(110, c);
+                if (Win.GetForegroundWindow() != t.Window || Snapshot(t.Window) != before) { seen = true; break; }
+            }
+            return new(seen, seen ? $"Pressed {shortName}." : $"I pressed {shortName}, but couldn't confirm a change. I stopped there.",
+                seen, new { t.Name, t.Kind, how = own ? "its own action" : "a click", found = t.Method, at = new { x = t.Cx, y = t.Cy } });
         }
-        finally { One.Release(); }
+        finally { try { pointer?.Clear(); } finally { One.Release(); } }
     }
+
+    internal static bool SameTarget(Target previous, Target current) =>
+        previous.Window == current.Window && previous.Name == current.Name &&
+        Math.Abs(previous.Cx - current.Cx) < 6 && Math.Abs(previous.Cy - current.Cy) < 6;
+
 
     /// <summary>Points without touching: the answer to "where is…?".</summary>
     public async Task<Outcome> Show(string label, string? caption = null, string kind = "ring", nint window = 0, CancellationToken c = default)
@@ -200,27 +236,33 @@ public sealed partial class HandsService(IPointer? pointer = null)
 
     static bool Invoke(IUIAutomationElement e)
     {
-        try
-        {
-            if (e.GetCurrentPattern(UIA_PatternIds.UIA_InvokePatternId) is IUIAutomationInvokePattern i) { i.Invoke(); return true; }
-            if (e.GetCurrentPattern(UIA_PatternIds.UIA_TogglePatternId) is IUIAutomationTogglePattern t) { t.Toggle(); return true; }
-            if (e.GetCurrentPattern(UIA_PatternIds.UIA_SelectionItemPatternId) is IUIAutomationSelectionItemPattern s) { s.Select(); return true; }
-            if (e.GetCurrentPattern(UIA_PatternIds.UIA_ExpandCollapsePatternId) is IUIAutomationExpandCollapsePattern x) { if (x.CurrentExpandCollapseState == ExpandCollapseState.ExpandCollapseState_Collapsed) x.Expand(); else x.Collapse(); return true; }
-        }
-        catch (COMException) { }
+        if (e.GetCurrentPattern(UIA_PatternIds.UIA_InvokePatternId) is IUIAutomationInvokePattern i) { i.Invoke(); return true; }
+        if (e.GetCurrentPattern(UIA_PatternIds.UIA_TogglePatternId) is IUIAutomationTogglePattern t) { t.Toggle(); return true; }
+        if (e.GetCurrentPattern(UIA_PatternIds.UIA_SelectionItemPatternId) is IUIAutomationSelectionItemPattern s) { s.Select(); return true; }
+        if (e.GetCurrentPattern(UIA_PatternIds.UIA_ExpandCollapsePatternId) is IUIAutomationExpandCollapsePattern x) { if (x.CurrentExpandCollapseState == ExpandCollapseState.ExpandCollapseState_Collapsed) x.Expand(); else x.Collapse(); return true; }
         return false;
     }
 
-    static async Task<bool> Click(Target t, CancellationToken c)
+    static async Task<bool> Click(Target t, uint input, CancellationToken c)
     {
-        if (!await Desk.Focus(t.Window, c)) return false; var p = new Point { X = t.Cx, Y = t.Cy }; var free = false;
+        if (Win.GetForegroundWindow() != t.Window) return false; var p = new Point { X = t.Cx, Y = t.Cy }; var free = false;
         // Something small may lie over its middle while the rest of it can still be pressed.
         foreach (var (fx, fy) in new[] { (.5, .5), (.25, .5), (.75, .5), (.12, .5), (.5, .25), (.5, .75) }) { p = new() { X = t.X + (int)(t.W * fx), Y = t.Y + (int)(t.H * fy) }; if (free = Win.GetAncestor(Win.WindowFromPoint(p), 2) == t.Window) break; }
         if (!free) return false; // another window is on top there
-        Win.GetCursorPos(out var home); int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
+        if (!Win.GetCursorPos(out var home)) return false; int vx = Win.GetSystemMetrics(76), vy = Win.GetSystemMetrics(77), vw = Win.GetSystemMetrics(78), vh = Win.GetSystemMetrics(79);
         var m = new Win.MOUSEINPUT { X = (int)(((p.X - vx) * 65536L + vw / 2) / vw), Y = (int)(((p.Y - vy) * 65536L + vh / 2) / vh), Flags = 0xC001 };
         Win.INPUT I(uint f) => new() { Type = 0, M = m with { Flags = f } };
-        Win.SendInput(3, [I(0xC001), I(0x0002), I(0x0004)], Marshal.SizeOf<Win.INPUT>()); await Task.Delay(50, c); Win.SetCursorPos(home.X, home.Y); return true;
+        c.ThrowIfCancellationRequested();
+        if (Win.GetForegroundWindow() != t.Window || Win.LastInput() != input) return false;
+        var count = Win.SendInput(3, [I(0xC001), I(0x0002), I(0x0004)], Marshal.SizeOf<Win.INPUT>());
+        if (count == 2) Win.SendInput(1, [I(0x0004)], Marshal.SizeOf<Win.INPUT>());
+        try { await Task.Delay(50, c); }
+        finally
+        {
+            if (count > 0 && Win.GetCursorPos(out var now) && now.X == p.X && now.Y == p.Y)
+                Win.SetCursorPos(home.X, home.Y);
+        }
+        return count == 3;
     }
 
     /// <summary>A cheap fingerprint of what a window shows, so "did it work?" has an answer.</summary>
